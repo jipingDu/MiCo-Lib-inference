@@ -114,16 +114,13 @@ void MiCo_multihead_attention_f32_kv8(
         float* q = query->data + h * head_size;
         float* att = att_buffer + h * seq_len;
         float* xb = output->data + h * head_size;
-        int8_t q_int8[head_size];
-        float q_scale = __FP32toQ8((qbyte*)q_int8, q, head_size);
-
         for (int t = 0; t <= pos; t++) {
             int8_t* k = key_cache + t * kv_dim + (h / kv_mul) * head_size;
-            int32_t acc = 0;
+            float score = 0.0f;
             for (int i = 0; i < head_size; i++) {
-                acc += (int32_t)q_int8[i] * (int32_t)k[i];
+                score += q[i] * ((float)k[i] * key_scales[t]);
             }
-            att[t] = (float)acc * q_scale * key_scales[t] * attn_scale;
+            att[t] = score * attn_scale;
         }
 
         softmax(att, pos + 1);
