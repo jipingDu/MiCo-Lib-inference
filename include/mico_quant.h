@@ -22,6 +22,7 @@ void MiCo_4D_FP32toQ1(Tensor4D_Q8 *qx, const Tensor4D_F32 *x);
 
 // Prim Func
 float __FP32toQ8(qbyte* qx, float* x, size_t n);
+float __FP32toQ8_kv_packed(qbyte* qx, float* x, size_t n);
 float __FP32toQ4(qbyte* qx, float* x, size_t n);
 float __FP32toQ2(qbyte* qx, float* x, size_t n);
 float __FP32toQ1(qbyte* qx, float* x, size_t n);

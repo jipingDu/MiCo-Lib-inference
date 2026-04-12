@@ -146,6 +146,26 @@ __attribute__((weak)) float __FP32toQ8(qbyte* qx, float* x, size_t n){
     return 1.0 / scale;
 }
 
+__attribute__((weak)) float __FP32toQ8_kv_packed(qbyte* qx, float* x, size_t n){
+    float scale = 127.0 / MiCo_absmax(x, n);
+    uint32_t* qx_w = (uint32_t*)qx;
+    int i = 0;
+    for (; i + 3 < (int)n; i += 4){
+        int8_t b0 = (int8_t)(roundf2i(x[i] * scale));
+        int8_t b1 = (int8_t)(roundf2i(x[i + 1] * scale));
+        int8_t b2 = (int8_t)(roundf2i(x[i + 2] * scale));
+        int8_t b3 = (int8_t)(roundf2i(x[i + 3] * scale));
+        qx_w[i >> 2] = ((uint32_t)(uint8_t)b0) |
+                       ((uint32_t)(uint8_t)b1 << 8) |
+                       ((uint32_t)(uint8_t)b2 << 16) |
+                       ((uint32_t)(uint8_t)b3 << 24);
+    }
+    for (; i < (int)n; i++){
+        qx[i] = (int8_t)(roundf2i(x[i] * scale));
+    }
+    return 1.0 / scale;
+}
+
 
 __attribute__((weak)) float __FP32toQ4(qbyte* qx, float* x, size_t n){
     float scale = 7.0 / MiCo_absmax(x, n);
