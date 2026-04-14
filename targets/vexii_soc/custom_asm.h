@@ -115,3 +115,13 @@
 #define cbo_flush(rs1)   \
 .word ((0x0F) | (regnum_##rs1 << 15) | (0x2 << 12) | (0x2 << 20));
 
+
+// QUANT_PUSH_I8: push rs1[7:0] into hardware buffer
+// TypeI encoding: imm=0, rs1=rs1, func3=000, rd=0, opcode=0001011
+#define quant_push_i8(rs1) \
+    .word ((0x0B) | (0 << 7) | (regnum_##rs1 << 15) | (0x0 << 12) | (0 << 20));
+
+// QUANT_FLUSH: flush buffer to rd
+// TypeR encoding: func7=0000010, rs2=0, rs1=0, func3=001, rd=rd, opcode=0001011
+#define quant_flush(rd) \
+    .word ((0x0B) | (regnum_##rd << 7) | (0 << 15) | (0 << 20) | (0x1 << 12) | (0x2 << 25));
