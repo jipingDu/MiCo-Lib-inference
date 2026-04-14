@@ -146,6 +146,26 @@ __attribute__((weak)) float __FP32toQ8(qbyte* qx, float* x, size_t n){
     return 1.0 / scale;
 }
 
+__attribute__((weak)) float __FP32toQ8_kv_packed(qbyte* qx, float* x, size_t n){
+    float scale = 127.0 / MiCo_absmax(x, n);
+    uint32_t* qx_w = (uint32_t*)qx;
+    int i = 0;
+    for (; i + 3 < (int)n; i += 4){
+        int8_t b0 = (int8_t)(roundf2i(x[i] * scale));
+        int8_t b1 = (int8_t)(roundf2i(x[i + 1] * scale));
+        int8_t b2 = (int8_t)(roundf2i(x[i + 2] * scale));
+        int8_t b3 = (int8_t)(roundf2i(x[i + 3] * scale));
+        qx_w[i >> 2] = ((uint32_t)(uint8_t)b0) |
+                       ((uint32_t)(uint8_t)b1 << 8) |
+                       ((uint32_t)(uint8_t)b2 << 16) |
+                       ((uint32_t)(uint8_t)b3 << 24);
+    }
+    for (; i < (int)n; i++){
+        qx[i] = (int8_t)(roundf2i(x[i] * scale));
+    }
+    return 1.0 / scale;
+}
+
 
 __attribute__((weak)) float __FP32toQ4(qbyte* qx, float* x, size_t n){
     float scale = 7.0 / MiCo_absmax(x, n);
@@ -336,3 +356,26 @@ __attribute__((weak)) void MiCo_4D_FP32toQ1(Tensor4D_Q8 *qx, const Tensor4D_F32 
     qx->scale = __FP32toQ1(qx->data, x->data, batch_size*n);
 }
 
+
+#ifdef USE_QUANT_HW
+extern uint32_t quant_pack4_i8(int32_t v0, int32_t v1, int32_t v2, int32_t v3);
+#define sat_i8(v) ((v) > 127 ? 127 : ((v) < -128 ? -128 : (v)))
+float __FP32toQ8_hw(qbyte* qx, float* x, size_t n){
+    float amax = MiCo_absmax(x, n);
+    if(amax == 0.0f){
+        for(size_t i = 0; i < n; i++) qx[i] = 0;
+        return 1.0f;
+    }
+    float scale = 127.0f / amax;
+    if((n & 3) != 0) return __FP32toQ8(qx, x, n);
+    uint32_t* qx_w = (uint32_t*)qx;
+    for(size_t i = 0; i < n; i += 4){
+        int32_t v0 = sat_i8(roundf2i(x[i + 0] * scale));
+        int32_t v1 = sat_i8(roundf2i(x[i + 1] * scale));
+        int32_t v2 = sat_i8(roundf2i(x[i + 2] * scale));
+        int32_t v3 = sat_i8(roundf2i(x[i + 3] * scale));
+        qx_w[i >> 2] = quant_pack4_i8(v0, v1, v2, v3);
+    }
+    return 1.0f / scale;
+}
+#endif
