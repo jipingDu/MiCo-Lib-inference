@@ -359,15 +359,16 @@ __attribute__((weak)) void MiCo_4D_FP32toQ1(Tensor4D_Q8 *qx, const Tensor4D_F32 
 
 #ifdef USE_QUANT_HW
 extern uint32_t quant_pack4_i8(int32_t v0, int32_t v1, int32_t v2, int32_t v3);
-#define sat_i8(v) ((v) > 127 ? 127 : ((v) < -128 ? -128 : (v)))
-float __FP32toQ8_hw(qbyte* qx, float* x, size_t n){
-    float amax = MiCo_absmax(x, n);
-    if(amax == 0.0f){
-        for(size_t i = 0; i < n; i++) qx[i] = 0;
-        return 1.0f;
+#define sat_i8(v) ((v) > 127 ? 127 : ((v) < -127 ? -127 : (v)))
+// __FP32toQ8_hw: 量化写入，scale 由调用方用 MiCo_absmax 单独计算
+void __FP32toQ8_hw(qbyte* qx, float* x, size_t n, float scale_in){
+    volatile float scale = scale_in;
+    // scale = 127.0f / absmax，由调用方传入
+    if((n & 3) != 0){
+        for(size_t i = 0; i < n; i++)
+            qx[i] = (int8_t)sat_i8(roundf2i(x[i] * scale));
+        return;
     }
-    float scale = 127.0f / amax;
-    if((n & 3) != 0) return __FP32toQ8(qx, x, n);
     uint32_t* qx_w = (uint32_t*)qx;
     for(size_t i = 0; i < n; i += 4){
         int32_t v0 = sat_i8(roundf2i(x[i + 0] * scale));
@@ -376,6 +377,5 @@ float __FP32toQ8_hw(qbyte* qx, float* x, size_t n){
         int32_t v3 = sat_i8(roundf2i(x[i + 3] * scale));
         qx_w[i >> 2] = quant_pack4_i8(v0, v1, v2, v3);
     }
-    return 1.0f / scale;
 }
 #endif
