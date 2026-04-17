@@ -129,16 +129,14 @@ void MiCo_multihead_attention_f32_kv8(
         float* q = query->data + h * head_size;
         float* att = att_buffer + h * seq_len;
         float* xb = output->data + h * head_size;
-        int8_t q_int8[head_size];
+        int8_t q_int8[head_size] __attribute__((aligned(4)));
 
         long qk_start = MiCo_time();
         float q_scale = __FP32toQ8((qbyte*)q_int8, q, head_size);
+        extern int32_t dot_i8_32(const int8_t* q, const int8_t* k);
         for (int t = 0; t <= pos; t++) {
             int8_t* k = key_cache + t * kv_dim + (h / kv_mul) * head_size;
-            int32_t acc = 0;
-            for (int i = 0; i < head_size; i++) {
-                acc += (int32_t)q_int8[i] * (int32_t)k[i];
-            }
+            int32_t acc = dot_i8_32(q_int8, k);
             att[t] = (float)acc * q_scale * key_scales[t] * attn_scale;
         }
         ATTN_QK_DOT_TIMER += MiCo_time() - qk_start;
