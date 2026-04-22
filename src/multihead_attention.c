@@ -4,6 +4,7 @@
 #include <math.h>
 
 extern long SOFTMAX_TIMER;
+
 void softmax(float* x, int size) {
     long start = MiCo_time();
     // find max value (for numerical stability)
@@ -133,10 +134,16 @@ void MiCo_multihead_attention_f32_kv8(
 
         long qk_start = MiCo_time();
         float q_scale = __FP32toQ8((qbyte*)q_int8, q, head_size);
-        extern int32_t dot_i8_32(const int8_t* q, const int8_t* k);
         for (int t = 0; t <= pos; t++) {
             int8_t* k = key_cache + t * kv_dim + (h / kv_mul) * head_size;
+#ifdef __riscv
+            extern int32_t dot_i8_32(const int8_t* q, const int8_t* k);
             int32_t acc = dot_i8_32(q_int8, k);
+#else
+            int32_t acc = 0;
+            for (int i = 0; i < head_size; i++)
+                acc += (int32_t)q_int8[i] * (int32_t)k[i];
+#endif
             att[t] = (float)acc * q_scale * key_scales[t] * attn_scale;
         }
         ATTN_QK_DOT_TIMER += MiCo_time() - qk_start;
@@ -151,6 +158,7 @@ void MiCo_multihead_attention_f32_kv8(
         float av_scales_buf[pos + 1];
         for (int t = 0; t <= pos; t++)
             av_scales_buf[t] = att[t] * value_scales[t];
+#ifdef __riscv
         for (int i = 0; i < head_size; i += 16) {
             float x0=xb[i+0],x1=xb[i+1],x2=xb[i+2],x3=xb[i+3];
             float x4=xb[i+4],x5=xb[i+5],x6=xb[i+6],x7=xb[i+7];
@@ -173,6 +181,14 @@ void MiCo_multihead_attention_f32_kv8(
             xb[i+8]=x8;  xb[i+9]=x9;  xb[i+10]=x10; xb[i+11]=x11;
             xb[i+12]=x12; xb[i+13]=x13; xb[i+14]=x14; xb[i+15]=x15;
         }
+#else
+        for (int t = 0; t <= pos; t++) {
+            int8_t* v = value_cache + t * kv_dim + (h / kv_mul) * head_size;
+            float av_scale = av_scales_buf[t];
+            for (int i = 0; i < head_size; i++)
+                xb[i] += av_scale * v[i];
+        }
+#endif
         ATTN_AV_ACC_TIMER += MiCo_time() - av_start;
 
 #ifdef VERIFY_AV_BLOCK
